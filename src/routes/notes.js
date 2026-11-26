@@ -1,11 +1,14 @@
-
 const express = require('express');
 const multer = require('multer');
 
 const Note = require('../models/note');
 const { bucket } = require('../storage');
+const requireAuth = require('../middleware/auth');
 
 const router = express.Router();
+
+// Tat ca API ghi chu deu can JWT
+router.use(requireAuth);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -14,11 +17,15 @@ const upload = multer({
   }
 });
 
-// 1. GET: Lay danh sach ghi chu
+// 1. GET: Lay danh sach ghi chu cua nguoi dang nhap
 router.get('/', async (req, res) => {
-  const filter = req.query.tag
-    ? { tags: String(req.query.tag) }
-    : {};
+  const filter = {
+    owner: req.user.sub
+  };
+
+  if (req.query.tag) {
+    filter.tags = String(req.query.tag);
+  }
 
   const notes = await Note.find(filter)
     .sort({ createdAt: -1 })
@@ -27,9 +34,12 @@ router.get('/', async (req, res) => {
   res.json(notes);
 });
 
-// 2. GET: Lay chi tiet ghi chu
+// 2. GET: Lay chi tiet ghi chu cua nguoi dang nhap
 router.get('/:id', async (req, res) => {
-  const note = await Note.findById(req.params.id);
+  const note = await Note.findOne({
+    _id: req.params.id,
+    owner: req.user.sub
+  });
 
   if (!note) {
     return res.status(404).json({
@@ -40,25 +50,29 @@ router.get('/:id', async (req, res) => {
   res.json(note);
 });
 
-// 3. POST: Them ghi chu
+// 3. POST: Tao ghi chu va gan owner
 router.post('/', async (req, res) => {
   const { title, content, tags } = req.body ?? {};
 
   const note = await Note.create({
     title,
     content,
-    tags
+    tags,
+    owner: req.user.sub
   });
 
   res.status(201).json(note);
 });
 
-// 4. PUT: Cap nhat ghi chu
+// 4. PUT: Chi cap nhat ghi chu cua minh
 router.put('/:id', async (req, res) => {
   const { title, content, tags } = req.body ?? {};
 
-  const note = await Note.findByIdAndUpdate(
-    req.params.id,
+  const note = await Note.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      owner: req.user.sub
+    },
     {
       title,
       content,
@@ -79,9 +93,12 @@ router.put('/:id', async (req, res) => {
   res.json(note);
 });
 
-// 5. DELETE: Xoa ghi chu
+// 5. DELETE: Chi xoa ghi chu cua minh
 router.delete('/:id', async (req, res) => {
-  const note = await Note.findByIdAndDelete(req.params.id);
+  const note = await Note.findOneAndDelete({
+    _id: req.params.id,
+    owner: req.user.sub
+  });
 
   if (!note) {
     return res.status(404).json({
@@ -92,7 +109,7 @@ router.delete('/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// 6. POST: Tai tep dinh kem
+// 6. POST: Upload tep vao ghi chu cua minh
 router.post('/:id/attachment', upload.single('file'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({
@@ -100,7 +117,10 @@ router.post('/:id/attachment', upload.single('file'), async (req, res) => {
     });
   }
 
-  const note = await Note.findById(req.params.id);
+  const note = await Note.findOne({
+    _id: req.params.id,
+    owner: req.user.sub
+  });
 
   if (!note) {
     return res.status(404).json({
@@ -122,7 +142,9 @@ router.post('/:id/attachment', upload.single('file'), async (req, res) => {
     }
   );
 
-  if (error) throw error;
+  if (error) {
+    throw error;
+  }
 
   note.attachmentUrl = bucket().getPublicUrl(path).data.publicUrl;
 
