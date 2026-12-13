@@ -20,3 +20,17 @@ connectDB(process.env.MONGODB_URI)
 
     process.exit(1);
   });
+async function startServer() {
+  try {
+    await connectDB(process.env.MONGODB_URI);
+
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server đang chạy tại cổng ${PORT}`);
+    });
+  } catch (err) {
+    console.error('Không thể khởi động server:', err.message);
+    process.exit(1);
+  }
+}
+
+startServer();

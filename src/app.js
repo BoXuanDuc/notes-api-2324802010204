@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 
 const notesRouter = require('./routes/notes');
 const authRouter = require('./routes/auth');
+const { register, metricsMiddleware } = require('./metrics');
 
 // Chinh sach loc MongoDB query
 mongoose.set('sanitizeFilter', true);
@@ -17,6 +18,7 @@ app.set('trust proxy', 1);
 
 // Bao ve HTTP headers
 app.use(helmet());
+app.use(metricsMiddleware);
 
 // Gioi han kich thuoc JSON request
 app.use(express.json({
@@ -44,6 +46,13 @@ app.get('/health', (req, res) => {
     version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || 'local'
   });
 });
+
+if (process.env.ENABLE_METRICS === 'true') {
+  app.get('/metrics', async (req, res) => {
+    res.set('Content-Type', register.contentType);
+    res.end(await register.metrics());
+  });
+}
 
 // Dang ky route
 app.use('/auth', authLimiter, authRouter);
